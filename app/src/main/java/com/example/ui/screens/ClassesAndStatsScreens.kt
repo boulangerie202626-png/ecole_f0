@@ -1,0 +1,466 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Class
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FaceRetouchingNatural
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import com.example.ui.components.bidiInputTextStyle
+import com.example.ui.components.ltrInputTextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.absence.SchoolCycleConfig
+import com.example.data.local.entity.AttendanceEntity
+import com.example.data.local.entity.SchoolClassEntity
+import com.example.data.local.entity.StudentEntity
+import androidx.compose.material.icons.rounded.Class
+import com.example.ui.components.CanteenHeaderActionButton
+import com.example.ui.components.CanteenSoftColors
+import com.example.ui.components.CanteenWaveHeader
+import com.example.ui.components.LightScreenBackdrop
+import com.example.ui.i18n.LocalHorizonStrings
+import com.example.ui.theme.AcceptedGreenMid
+import com.example.ui.theme.ChartBlue
+import com.example.ui.theme.ErrorRedMid
+import com.example.ui.theme.HorizonBreakpoints
+import com.example.ui.theme.LocalIsAppDarkTheme
+import com.example.ui.theme.PrimaryViolet
+import com.example.ui.theme.ResponsiveModalDialog
+import com.example.ui.theme.WarningOrangeMid
+import com.example.ui.theme.adaptiveBorder
+import com.example.ui.theme.adaptiveVioletFg
+
+@Composable
+fun ClassesScreen(
+    classes: List<SchoolClassEntity>,
+    students: List<StudentEntity>,
+    todayAttendance: List<AttendanceEntity>,
+    onAddClass: (String, String, String) -> Unit,
+    onUpdateClass: (SchoolClassEntity, String, String, String) -> Unit,
+    onDeleteClass: (SchoolClassEntity) -> Unit,
+    onOpenMenu: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingClass by remember { mutableStateOf<SchoolClassEntity?>(null) }
+    val strings = LocalHorizonStrings.current
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isPhone = HorizonBreakpoints.isPhoneWidth(maxWidth)
+        val hPad = if (isPhone) 14.dp else 22.dp
+        val vPad = if (isPhone) 12.dp else 16.dp
+
+        LightScreenBackdrop()
+
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            CanteenWaveHeader(
+                title = strings.classesTitle,
+                subtitle = "${classes.size} classes",
+                icon = Icons.Rounded.Class,
+                applyStatusBarPadding = true,
+                onIconClick = if (isPhone) onOpenMenu else null,
+                iconContentDescription = if (isPhone && onOpenMenu != null) strings.mainMenuDesc else strings.classesTitle,
+                trailingActions = {
+                    CanteenHeaderActionButton(
+                        icon = Icons.Rounded.Add,
+                        contentDescription = strings.addClassButton,
+                        onClick = { showAddDialog = true },
+                        testTag = "add_class_header_button"
+                    )
+                }
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = hPad)
+                    .padding(top = 6.dp, bottom = 0.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isPhone) 12.dp else 16.dp)
+            ) {
+
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = if (isPhone) 280.dp else 240.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(bottom = if (isPhone) 108.dp else 88.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(classes, key = { it.id }) { cls ->
+                        val classStudents = students.filter { it.className == cls.name && it.isActive }
+                        val checkedToday = todayAttendance.count { it.className == cls.name }
+                        val ratio = if (classStudents.isNotEmpty()) {
+                            checkedToday.toFloat() / classStudents.size.toFloat()
+                        } else 0f
+
+                        val isDark = LocalIsAppDarkTheme.current
+                        val borderCol = adaptiveBorder()
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = if (isDark) CanteenSoftColors.DarkCard else CanteenSoftColors.CardWhite,
+                            border = if (isDark) BorderStroke(1.dp, borderCol) else null,
+                            shadowElevation = if (isDark) 0.dp else 6.dp
+                        ) {
+                        Column(
+                            modifier = Modifier.padding(if (isPhone) 16.dp else 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(cls.colorHex).copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Class,
+                                            contentDescription = null,
+                                            tint = Color(cls.colorHex)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val resolvedLevel = SchoolCycleConfig.resolveLevelCode(cls.level, cls.name)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = cls.name,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (resolvedLevel.isNotBlank() && !resolvedLevel.equals(cls.name, ignoreCase = true)) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(cls.colorHex).copy(alpha = 0.14f)
+                                                ) {
+                                                    Text(
+                                                        text = resolvedLevel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(cls.colorHex),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = cls.teacherName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { editingClass = cls }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = "${strings.editOption} ${cls.name}",
+                                            tint = adaptiveVioletFg()
+                                        )
+                                    }
+                                    IconButton(onClick = { onDeleteClass(cls) }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "${strings.deleteOption} ${cls.name}",
+                                            tint = ErrorRedMid
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = String.format(strings.classStudentsPresentFmt, checkedToday, classStudents.size),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            LinearProgressIndicator(
+                                progress = { ratio.coerceIn(0f, 1f) },
+                                color = Color(cls.colorHex),
+                                trackColor = Color(cls.colorHex).copy(alpha = 0.18f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(50))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        }
+
+        FloatingActionButton(
+            onClick = { showAddDialog = true },
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = if (isPhone) 100.dp else 16.dp)
+                .testTag("add_class_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = strings.addClassButton
+            )
+        }
+    }
+
+    if (showAddDialog) {
+        var name by remember { mutableStateOf("") }
+        var level by remember { mutableStateOf("1AM") }
+        var levelEditedManually by remember { mutableStateOf(false) }
+        var teacher by remember { mutableStateOf("") }
+
+        ResponsiveModalDialog(onDismissRequest = { showAddDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.newClassTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    IconButton(onClick = { showAddDialog = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = strings.closeDesc)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { next ->
+                        name = next
+                        if (!levelEditedManually && next.isNotBlank()) {
+                            level = SchoolCycleConfig.extractLevelCode(next)
+                        }
+                    },
+                    label = { Text(strings.classNameFieldLabel) },
+                    placeholder = { Text("ex. 2AM4") },
+                    textStyle = bidiInputTextStyle(name),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = level,
+                    onValueChange = {
+                        levelEditedManually = true
+                        level = it.uppercase()
+                    },
+                    label = { Text(strings.classLevelFieldLabel) },
+                    placeholder = { Text("ex. 2AM") },
+                    textStyle = ltrInputTextStyle(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = teacher,
+                    onValueChange = { teacher = it },
+                    label = { Text(strings.teacherFieldLabel) },
+                    textStyle = bidiInputTextStyle(teacher),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showAddDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text(strings.cancelButton)
+                    }
+                    Button(
+                        onClick = {
+                            if (name.isNotBlank()) {
+                                onAddClass(name, level, teacher)
+                                showAddDialog = false
+                            }
+                        },
+                        enabled = name.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text(strings.addShortButton, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    editingClass?.let { targetClass ->
+        var name by remember(targetClass.id) { mutableStateOf(targetClass.name) }
+        var level by remember(targetClass.id) {
+            mutableStateOf(SchoolCycleConfig.resolveLevelCode(targetClass.level, targetClass.name))
+        }
+        var teacher by remember(targetClass.id) { mutableStateOf(targetClass.teacherName) }
+
+        ResponsiveModalDialog(onDismissRequest = { editingClass = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = strings.editClassTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    IconButton(onClick = { editingClass = null }) {
+                        Icon(Icons.Rounded.Close, contentDescription = strings.closeDesc)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(strings.classNameFieldLabel) },
+                    textStyle = bidiInputTextStyle(name),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = level,
+                    onValueChange = { level = it.uppercase() },
+                    label = { Text(strings.classLevelFieldLabel) },
+                    textStyle = ltrInputTextStyle(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = teacher,
+                    onValueChange = { teacher = it },
+                    label = { Text(strings.teacherFieldLabel) },
+                    textStyle = bidiInputTextStyle(teacher),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { editingClass = null },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text(strings.cancelButton)
+                    }
+                    Button(
+                        onClick = {
+                            if (name.isNotBlank()) {
+                                onUpdateClass(targetClass, name, level, teacher)
+                                editingClass = null
+                            }
+                        },
+                        enabled = name.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryViolet),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text(strings.saveButton, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
